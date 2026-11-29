@@ -1,0 +1,15 @@
+{
+  "name": "包裹管家 · 快递聚合追踪",
+  "short_name": "包裹管家",
+  "description": "聚合所有快递信息，单号查询、轨迹追踪、状态提醒",
+  "start_url": "./index.html",
+  "scope": "./",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#f4f6fb",
+  "theme_color": "#2563eb",
+  "lang": "zh-CN",
+  "icons": [
+    { "src": "icon.svg", "sizes": "any", "type": "image/svg+xml", "purpose": "any maskable" }
+  ]
+}
