@@ -47,3 +47,12 @@ python3 -m http.server 8000
 ## 说明
 
 「手机号一键查所有快递」需要电商平台账号授权（如菜鸟裹裹、快递 100 App），个人应用无法绕过授权直接按手机号反查包裹。本项目采用**单号查询 + 手机号后四位验证**，是目前合规可行的方案。
+
+## 部署
+
+推送到 `master` 后由 GitHub Actions 自动部署到 Pages（`.github/workflows/pages.yml`）：
+
+1. `node --check` 校验 `app.js` / `sw.js` 语法，并校验 `manifest.json` 是合法 JSON；
+2. 通过后才把静态文件打包成 Pages 产物并发布。
+
+也就是说：**JS 写坏了不会被发到线上**，坏的那次提交会停在 Actions 里报错，线上继续跑上一版。手动触发可在 Actions → Deploy Pages → Run workflow。
