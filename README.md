@@ -50,7 +50,7 @@ python3 -m http.server 8000
 
 ## 部署
 
-推送到 `master` 后由 GitHub Actions 自动部署到 Pages（`.github/workflows/pages.yml`）：
+推送到 `main` 后由 GitHub Actions 自动部署到 Pages（`.github/workflows/pages.yml`）：
 
 1. `node --check` 校验 `app.js` / `sw.js` 语法，并校验 `manifest.json` 是合法 JSON；
 2. 通过后才把静态文件打包成 Pages 产物并发布。
