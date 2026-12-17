@@ -2,7 +2,7 @@
 <html lang="zh-CN">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover, maximum-scale=1.0, user-scalable=no">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover">
 <meta name="theme-color" content="#2563eb">
 <meta name="apple-mobile-web-app-capable" content="yes">
 <meta name="apple-mobile-web-app-status-bar-style" content="default">
@@ -91,7 +91,7 @@
     <section class="view" id="view-query">
       <div class="page-head">
         <h2>查询快递</h2>
-        <p>输入单号即可查到真实物流轨迹，支持 812 家快递公司</p>
+        <p>输入单号查询物流轨迹，支持范围以第三方接口实际返回为准</p>
       </div>
 
       <form id="queryForm" class="query-card">
@@ -118,7 +118,7 @@
         </label>
         <label class="field">
           <span class="field-label">手机号后四位 <span class="field-hint">顺丰/中通/德邦等需要</span></span>
-          <input type="text" id="qPhone" placeholder="例如 1234（选填）" maxlength="4" inputmode="numeric" autocomplete="off">
+          <input type="text" id="qPhone" placeholder="例如 1234（选填）" maxlength="4" inputmode="numeric" autocomplete="off" pattern="[0-9]{4}" title="请输入 4 位数字">
         </label>
         <label class="toggle-row">
           <span class="toggle-info"><svg class="ic"><use href="#i-bell"/></svg><span>添加成功后开启状态提醒</span></span>
@@ -152,14 +152,14 @@
           <div class="setting-icon blue"><svg class="ic"><use href="#i-spark"/></svg></div>
           <div class="setting-body">
             <strong>数据来源</strong>
-            <p>物流轨迹来自快递100 公共数据接口，覆盖顺丰、京东、中通、圆通、 EMS 等 812 家快递物流公司。首次查询需要联网。</p>
+            <p>物流轨迹由第三方接口 api.qsxfr.top 提供，并非快递公司的官方查询服务。支持范围、可用性与数据准确性取决于服务方；查询和刷新均需要联网。</p>
           </div>
         </div>
         <div class="setting-card">
           <div class="setting-icon green"><svg class="ic"><use href="#i-bell"/></svg></div>
           <div class="setting-body">
             <strong>状态提醒</strong>
-            <p>快递状态变化时可发送浏览器通知。需在下方开启通知权限，且浏览器/页面处于打开状态。</p>
+            <p>手动查询或刷新发现状态变化时，可发送浏览器通知。需开启通知权限，且页面处于打开状态；不支持后台定时刷新。</p>
             <button class="text-btn" id="enableNotifyBtn">开启通知权限</button>
           </div>
         </div>
@@ -167,7 +167,7 @@
           <div class="setting-icon purple"><svg class="ic"><use href="#i-box"/></svg></div>
           <div class="setting-body">
             <strong>本地存储</strong>
-            <p>所有快递数据保存在你的设备浏览器中，不上传服务器。换设备或清理浏览器数据后不会保留。</p>
+            <p>包裹列表、备注和设置仅保存在当前浏览器。查询或刷新时，单号、快递公司及已填写的手机号后四位会发送给第三方接口。换设备或清理浏览器数据后不会保留。</p>
           </div>
         </div>
       </div>
@@ -222,7 +222,7 @@
     <div class="modal-head"><strong id="editTitle">编辑快递</strong><button class="icon-btn" id="editClose"><svg class="ic"><use href="#i-x"/></svg></button></div>
     <form id="editForm" class="modal-body">
       <label class="field"><span class="field-label">备注名称</span><input type="text" id="eNote" placeholder="例如：双十一包裹"></label>
-      <label class="field"><span class="field-label">手机号后四位</span><input type="text" id="ePhone" placeholder="用于刷新物流" maxlength="4" inputmode="numeric"></label>
+      <label class="field"><span class="field-label">手机号后四位</span><input type="text" id="ePhone" placeholder="用于刷新物流" maxlength="4" inputmode="numeric" autocomplete="off" pattern="[0-9]{4}" title="请输入 4 位数字"></label>
       <label class="toggle-row"><span><span>状态提醒</span></span><input type="checkbox" id="eNotify" class="switch"></label>
       <button type="submit" class="primary-btn">保存</button>
     </form>

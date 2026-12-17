@@ -56,9 +56,10 @@
   }
 
   function classifyStatus(text = '') {
+    // “派送异常”等描述同时包含派送与异常，异常应优先于其他状态。
+    if (/异常|疑难|退回|拒签|丢失|破损|问题|滞留|失败/.test(text)) return 'exception';
     if (/签收|已取件|已领取|完成/.test(text)) return 'signed';
     if (/派送|派件|投递|配送|快递员/.test(text)) return 'delivering';
-    if (/异常|疑难|退回|拒签|丢失|破损|问题|滞留/.test(text)) return 'exception';
     return 'transit';
   }
 
@@ -67,7 +68,11 @@
     return `${d.getFullYear()}-${p(d.getMonth()+1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}`;
   }
   function shiftHours(h) { const d = new Date(); d.setHours(d.getHours() + h); return formatDate(d); }
-  function shortTime(full) { return full ? full.slice(5, 16) : ''; }
+  function shortTime(full) {
+    if (!full) return '';
+    const text = String(full).trim();
+    return /^\d{4}-\d{2}-\d{2}/.test(text) ? text.slice(5, 16) : text.slice(0, 11);
+  }
 
   // ---------- 数据层 ----------
   let packages = [];
@@ -77,16 +82,30 @@
   let currentEditId = null;
 
   function loadPackages() {
+    let raw = null;
     try {
-      const raw = localStorage.getItem(STORAGE_KEY);
-      if (raw) { packages = JSON.parse(raw); return; }
-    } catch (e) { console.warn('读取本地数据失败', e); }
+      raw = localStorage.getItem(STORAGE_KEY);
+      if (raw) {
+        const stored = JSON.parse(raw);
+        if (!Array.isArray(stored)) throw new Error('本地数据格式无效');
+        packages = stored.filter(p => p && typeof p === 'object').map(p => ({
+          ...p,
+          traces: Array.isArray(p.traces) ? p.traces.filter(t => t && typeof t === 'object') : [],
+        }));
+        return;
+      }
+    } catch (e) {
+      console.warn('读取本地数据失败', e);
+      // 不覆盖损坏的原始数据，避免用户失去手动恢复的可能。
+      packages = [];
+      return;
+    }
     packages = demoPackages();
     savePackages();
   }
   function savePackages() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(packages)); }
-    catch (e) { toast('保存失败：存储空间不足'); }
+    catch (e) { toast('保存失败：浏览器无法写入本地存储'); }
   }
   function uid() { return Date.now().toString(36) + Math.random().toString(36).slice(2, 7); }
 
@@ -130,7 +149,7 @@
   }
 
   // ---------- API 解析 ----------
-  function parseApiResponse(text) {
+  function parseApiResponse(text, fallbackNumber = '') {
     if (!text || !text.trim()) return { ok: false, msg: '接口返回为空' };
     if (/未查询到|查询不到|暂无物流|未收录/.test(text)) return { ok: false, msg: '未查询到物流信息，请检查单号或补充手机号后四位' };
 
@@ -158,16 +177,17 @@
     if (!traces.length) return { ok: false, msg: '查到单号但暂无轨迹，请稍后再试' };
 
     const meta = companyMeta(code, companyFull);
-    return { ok: true, number, company: code || '', companyName: meta.name, statusText, updateTime: updateTime || shortTime(traces[0].time), traces };
+    return { ok: true, number: number || fallbackNumber, company: code || '', companyName: meta.name, statusText, updateTime: updateTime || traces[0].time, traces };
   }
 
   async function queryApi(number, company, phone) {
-    const params = new URLSearchParams({ num: number.trim() });
+    const normalizedNumber = number.trim();
+    const params = new URLSearchParams({ num: normalizedNumber });
     if (company) params.set('com', company);
     if (phone) params.set('phone', phone.trim());
     const res = await fetch(`${API_BASE}?${params.toString()}`, { cache: 'no-store' });
     if (!res.ok) throw new Error(`网络异常 (${res.status})`);
-    return parseApiResponse(await res.text());
+    return parseApiResponse(await res.text(), normalizedNumber);
   }
 
   // ---------- 渲染 ----------
@@ -309,6 +329,7 @@
     const phone = $('#qPhone').value.trim();
     const wantNotify = $('#qNotify').checked;
     if (!number) { toast('请输入快递单号'); return; }
+    if (phone && !/^\d{4}$/.test(phone)) { toast('手机号后四位应为 4 位数字'); return; }
 
     const btn = $('#queryBtn');
     btn.disabled = true; btn.classList.add('spin'); btn.querySelector('span').textContent = '正在查询…';
@@ -368,17 +389,25 @@
 
   async function refreshOne(id, silent = false) {
     const p = packages.find(x => x.id === id);
-    if (!p) return;
+    if (!p) return null;
     try {
       const res = await queryApi(p.number, p.company, p.phone);
-      if (!res.ok) { if (!silent) toast('刷新失败：' + res.msg); return false; }
+      if (!res.ok) { if (!silent) toast('刷新失败：' + res.msg); return null; }
       const st = classifyStatus(res.statusText);
       const changed = p.status !== st || p.statusText !== res.statusText;
-      Object.assign(p, { status: st, statusText: res.statusText, updateTime: res.updateTime, traces: res.traces, lastCheck: Date.now() });
+      Object.assign(p, {
+        company: res.company || p.company,
+        companyName: res.companyName || p.companyName,
+        status: st,
+        statusText: res.statusText,
+        updateTime: res.updateTime,
+        traces: res.traces,
+        lastCheck: Date.now(),
+      });
       savePackages();
       if (changed && p.notify) notify('快递状态更新', `${p.companyName} ${p.number}：${res.statusText}`);
       return changed;
-    } catch (e) { if (!silent) toast('刷新失败：网络异常'); return false; }
+    } catch (e) { if (!silent) toast('刷新失败：网络异常'); return null; }
   }
 
   async function refreshAll() {
@@ -388,13 +417,17 @@
     const results = await Promise.all(active.map(p => refreshOne(p.id, true)));
     renderList();
     if (currentDetailId) renderDetail();
-    const changed = results.filter(Boolean).length;
-    toast(changed ? `刷新完成，${changed} 个状态有更新` : '刷新完成，状态无变化');
+    const changed = results.filter(result => result === true).length;
+    const failed = results.filter(result => result === null).length;
+    if (failed) toast(`刷新完成，${changed} 个状态有更新，${failed} 个失败`);
+    else toast(changed ? `刷新完成，${changed} 个状态有更新` : '刷新完成，状态无变化');
   }
 
   // ---------- 主题 ----------
   function initTheme() {
-    const saved = localStorage.getItem(THEME_KEY);
+    let saved = null;
+    try { saved = localStorage.getItem(THEME_KEY); }
+    catch (e) { console.warn('读取主题设置失败', e); }
     const dark = saved === 'dark' || (!saved && window.matchMedia?.('(prefers-color-scheme: dark)').matches);
     document.documentElement.dataset.theme = dark ? 'dark' : 'light';
     updateThemeBtn();
@@ -407,7 +440,8 @@
   function toggleTheme() {
     const next = document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
     document.documentElement.dataset.theme = next;
-    localStorage.setItem(THEME_KEY, next);
+    try { localStorage.setItem(THEME_KEY, next); }
+    catch (e) { toast('主题已切换，但浏览器无法保存设置'); }
     updateThemeBtn();
   }
 
@@ -451,11 +485,19 @@
       catch (e) { toast('复制失败，请手动复制'); }
     });
     $('#detailRefresh').addEventListener('click', async () => {
-      const btn = $('#detailRefresh'); btn.textContent = '刷新中…';
-      const changed = await refreshOne(currentDetailId);
-      btn.textContent = '刷新';
-      renderDetail(); renderList();
-      toast(changed ? '状态已更新' : '暂无变化');
+      const btn = $('#detailRefresh');
+      const originalContent = btn.innerHTML;
+      const id = currentDetailId;
+      btn.disabled = true;
+      btn.textContent = '刷新中…';
+      try {
+        const result = await refreshOne(id);
+        renderDetail(); renderList();
+        if (result !== null) toast(result ? '状态已更新' : '暂无变化');
+      } finally {
+        btn.disabled = false;
+        btn.innerHTML = originalContent;
+      }
     });
     $('#detailEdit').addEventListener('click', () => openEdit(currentDetailId));
     $('#detailArchive').addEventListener('click', () => {
@@ -479,8 +521,10 @@
       e.preventDefault();
       const p = packages.find(x => x.id === currentEditId);
       if (!p) return;
+      const phone = $('#ePhone').value.trim();
+      if (phone && !/^\d{4}$/.test(phone)) { toast('手机号后四位应为 4 位数字'); return; }
       p.note = $('#eNote').value.trim();
-      p.phone = $('#ePhone').value.trim();
+      p.phone = phone;
       p.notify = $('#eNotify').checked;
       p.demo = false;
       savePackages(); closeEdit(); renderList(); toast('已保存');
@@ -497,9 +541,13 @@
     $('#exportBtn').addEventListener('click', () => {
       const blob = new Blob([JSON.stringify(packages, null, 2)], { type: 'application/json' });
       const a = document.createElement('a');
-      a.href = URL.createObjectURL(blob);
+      const url = URL.createObjectURL(blob);
+      a.href = url;
       a.download = `快递数据_${new Date().toISOString().slice(0,10)}.json`;
-      a.click(); URL.revokeObjectURL(a.href);
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 0);
       toast('数据已导出');
     });
     $('#clearBtn').addEventListener('click', () => {
